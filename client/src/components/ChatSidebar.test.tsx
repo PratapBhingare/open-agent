@@ -19,6 +19,7 @@ describe('ChatSidebar search', () => {
           collapsed={false}
           onNewChat={vi.fn()}
           onRenameChat={vi.fn().mockResolvedValue(undefined)}
+          onDeleteChat={vi.fn()}
           onSignOut={vi.fn()}
           onClose={vi.fn()}
           onCollapse={vi.fn()}
