@@ -358,14 +358,22 @@ describe('conversation API', () => {
   it('does not allow another user to delete a conversation', async () => {
     const app = scriptedApp([]);
   
+    await register(app, 'delete-owner2@example.com');
     const otherToken = await register(app, 'delete-other@example.com');
   
-    const owner = await UserModel.findOne({ email: 'delete-owner2@example.com' });
-    const chat = await ChatModel.create({ userId: owner!._id });
+    const owner = await UserModel.findOne({
+      email: 'delete-owner2@example.com',
+    });
+  
+    if (!owner) {
+      throw new Error('Conversation owner was not created');
+    }
+  
+    const chat = await ChatModel.create({ userId: owner._id });
   
     await MessageModel.create({
       chatId: chat.id,
-      userId: owner!._id,
+      userId: owner._id,
       role: 'user',
       content: 'Keep this message',
     });
