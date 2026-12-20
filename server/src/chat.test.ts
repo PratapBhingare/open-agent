@@ -322,6 +322,80 @@ describe('conversation API', () => {
     expect(savedChat?.title).toBe('My Manual Title');
   });
 
+
+  it('deletes an owned conversation and all its messages', async () => {
+    const app = scriptedApp([]);
+    const token = await register(app, 'delete-owner@example.com');
+  
+    const user = await UserModel.findOne({ email: 'delete-owner@example.com' });
+    const chat = await ChatModel.create({ userId: user!._id });
+  
+    await MessageModel.create([
+      {
+        chatId: chat.id,
+        userId: user!._id,
+        role: 'user',
+        content: 'Hello',
+      },
+      {
+        chatId: chat.id,
+        userId: user!._id,
+        role: 'assistant',
+        content: 'Hi there',
+      },
+    ]);
+  
+    const response = await request(app)
+      .delete(`/api/conversation/${chat.id}`)
+      .set('Authorization', `Bearer ${token}`);
+  
+    expect(response.status).toBe(200);
+  
+    expect(await ChatModel.findById(chat.id)).toBeNull();
+    expect(await MessageModel.countDocuments({ chatId: chat.id })).toBe(0);
+  });
+  
+  it('does not allow another user to delete a conversation', async () => {
+    const app = scriptedApp([]);
+  
+    const ownerToken = await register(app, 'delete-owner2@example.com');
+    const otherToken = await register(app, 'delete-other@example.com');
+  
+    const owner = await UserModel.findOne({ email: 'delete-owner2@example.com' });
+    const chat = await ChatModel.create({ userId: owner!._id });
+  
+    await MessageModel.create({
+      chatId: chat.id,
+      userId: owner!._id,
+      role: 'user',
+      content: 'Keep this message',
+    });
+  
+    const response = await request(app)
+      .delete(`/api/conversation/${chat.id}`)
+      .set('Authorization', `Bearer ${otherToken}`);
+  
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('CONVERSATION_NOT_FOUND');
+  
+    expect(await ChatModel.findById(chat.id)).not.toBeNull();
+    expect(await MessageModel.countDocuments({ chatId: chat.id })).toBe(1);
+  });
+  
+  it('returns 404 when deleting a nonexistent conversation', async () => {
+    const app = scriptedApp([]);
+    const token = await register(app, 'delete-missing@example.com');
+  
+    const missingId = new mongoose.Types.ObjectId().toString();
+  
+    const response = await request(app)
+      .delete(`/api/conversation/${missingId}`)
+      .set('Authorization', `Bearer ${token}`);
+  
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('CONVERSATION_NOT_FOUND');
+  });
+
   it('rejects an empty or overlong conversation title', async () => {
     const app = scriptedApp([]);
     const token = await register(app, 'invalid-rename@example.com');

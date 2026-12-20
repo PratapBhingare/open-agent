@@ -61,6 +61,21 @@ export class ChatController {
     sendSuccess(res, 200, 'Conversation tools updated', { conversation });
   };
 
+
+  /** Deletes an owned conversation and all its messages. */
+  delete: RequestHandler = async (req, res) => {
+    const { conversationId } = matchedData<{ conversationId: string }>(req);
+    await this.findOwned(conversationId, req.userId!);
+    await this.messages.deleteByChat(conversationId);
+    const conversation = await this.chats.deleteForUser(conversationId, req.userId!);
+
+    if (!conversation) {
+      throw new AppError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found');
+    }
+
+    sendSuccess(res, 200, 'Conversation deleted', conversation);
+};
+
   /** Lists chronological messages after checking conversation ownership. */
   listMessages: RequestHandler = async (req, res) => {
     const { conversationId } = matchedData<{ conversationId: string }>(req);

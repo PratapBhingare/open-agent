@@ -53,6 +53,11 @@ export class ChatDAO {
   async touch(chatId: string): Promise<void> {
     await ChatModel.updateOne({ _id: chatId }, { $set: { updatedAt: new Date() } }).exec();
   }
+
+  /** Deletes a chat only when it belongs to the supplied user. */
+  async deleteForUser(chatId: string, userId: string) {
+    return ChatModel.findOneAndDelete({ _id: chatId, userId }).exec();
+  }
 }
 
 /** Shared chat persistence adapter. */
