@@ -358,7 +358,6 @@ describe('conversation API', () => {
   it('does not allow another user to delete a conversation', async () => {
     const app = scriptedApp([]);
   
-    const ownerToken = await register(app, 'delete-owner2@example.com');
     const otherToken = await register(app, 'delete-other@example.com');
   
     const owner = await UserModel.findOne({ email: 'delete-owner2@example.com' });
