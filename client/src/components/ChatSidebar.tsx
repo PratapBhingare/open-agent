@@ -119,8 +119,14 @@ export function ChatSidebar({
             className="h-11 w-full appearance-none rounded-full border-0 bg-background pl-11 pr-4 text-sm placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none" />
         </label>
         <p className="mb-2 mt-8 px-4 text-xs font-medium text-muted">Recent</p>
-        <nav aria-label="Chats" className="-mx-1 flex-1 space-y-1 overflow-y-auto px-1 pb-1">
-          {visibleChats.map((chat) => {
+        <nav aria-label="Chats" className="-mx-1 flex-1 overflow-y-auto px-1 pb-1">
+  {chatGroups.map((group) => (
+    <section key={group.heading}>
+      <h2 className="mb-2 mt-8 px-4 text-xs font-medium text-muted">
+        {group.heading}
+      </h2>
+      <div className="space-y-1">
+        {group.chats.map((chat) => {
             const active = chatId === chat.id;
             const chatTitle = chat.title || 'New chat';
             if (editingChatId === chat.id) {
@@ -190,11 +196,17 @@ export function ChatSidebar({
                 </IconButton>
               </div>
             );
-          })}
-          {visibleChats.length === 0 && (
-            <p className="px-4 py-2 text-sm text-muted">{search ? 'No matching chats' : 'No chats yet'}</p>
-          )}
-        </nav>
+         
+        })}
+      </div>
+    </section>
+  ))}
+  {visibleChats.length === 0 && (
+    <p className="px-4 py-2 text-sm text-muted">
+      {search ? 'No matching chats' : 'No chats yet'}
+    </p>
+  )}
+</nav>
         {deleteError && (
           <p role="alert" className="mt-2 px-2 text-xs text-danger">
             {deleteError}
