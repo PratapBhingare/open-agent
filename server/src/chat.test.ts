@@ -10,13 +10,17 @@ import { ChatModel } from './models/chat.model.js';
 import { MessageModel } from './models/message.model.js';
 import { UserModel } from './models/user.model.js';
 import { ScriptedModel } from './test/scriptedModel.js';
-
-let mongo: MongoMemoryServer;
+import { messageDAO } from './DAO/message.dao.js';
 
 /** Creates an app whose reply and title agents return scripted messages. */
-function scriptedApp(replies: AIMessage[], titles: AIMessage[] = []) {
+function scriptedApp(
+  replies: AIMessage[],
+  titles: AIMessage[] = [],
+  beforeGenerate?: () => Promise<void>,
+) {
   return createApp({
-    buildAgent: (_model, disabledTools) => buildAgent(new ScriptedModel(replies), disabledTools),
+    buildAgent: (_model, disabledTools) =>
+      buildAgent(new ScriptedModel(replies, beforeGenerate), disabledTools),
     buildTitleAgent: () => buildTitleAgent(new ScriptedModel(titles)),
   });
 }
@@ -35,10 +39,19 @@ function conversationIdFrom(stream: string) {
 }
 
 describe('conversation API', () => {
-  beforeAll(async () => {
-    mongo = await MongoMemoryServer.create();
-    await mongoose.connect(mongo.getUri());
-  });
+  let mongo: MongoMemoryServer | undefined;
+
+beforeAll(async () => {
+  const testMongoUri = process.env.TEST_MONGODB_URI;
+
+  if (testMongoUri) {
+    await mongoose.connect(testMongoUri);
+    return;
+  }
+
+  mongo = await MongoMemoryServer.create();
+  await mongoose.connect(mongo.getUri());
+}, 120_000);
 
   afterEach(async () => {
     vi.restoreAllMocks();
@@ -47,7 +60,7 @@ describe('conversation API', () => {
 
   afterAll(async () => {
     await mongoose.disconnect();
-    await mongo.stop();
+    await mongo?.stop();
   });
 
   it('saves initial tool settings and uses the saved settings on later replies', async () => {
@@ -351,8 +364,9 @@ describe('conversation API', () => {
   
     expect(response.status).toBe(200);
   
-    expect(await ChatModel.findById(chat.id)).toBeNull();
-    expect(await MessageModel.countDocuments({ chatId: chat.id })).toBe(0);
+    const deletedChat = await ChatModel.findById(chat.id);
+    expect(deletedChat).not.toBeNull();
+    expect(deletedChat!.deletedAt).not.toBeNull();    expect(await MessageModel.countDocuments({ chatId: chat.id })).toBe(0);
   });
   
   it('does not allow another user to delete a conversation', async () => {
@@ -402,6 +416,109 @@ describe('conversation API', () => {
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe('CONVERSATION_NOT_FOUND');
   });
+
+  it('keeps a conversation hidden and allows cleanup retry when message deletion fails', async () => {
+    const app = scriptedApp([]);
+    const token = await register(app, 'delete-retry@example.com');
+  
+    const user = await UserModel.findOne({ email: 'delete-retry@example.com' });
+    const chat = await ChatModel.create({ userId: user!._id });
+  
+    await MessageModel.create({
+      chatId: chat.id,
+      userId: user!._id,
+      role: 'user',
+      content: 'Keep this until cleanup succeeds',
+    });
+  
+    const deleteSpy = vi
+      .spyOn(messageDAO, 'deleteByChat')
+      .mockRejectedValueOnce(new Error('Simulated cleanup failure'));
+  
+    const firstResponse = await request(app)
+      .delete(`/api/conversation/${chat.id}`)
+      .set('Authorization', `Bearer ${token}`);
+  
+    expect(firstResponse.status).toBe(500);
+  
+    const deletedChat = await ChatModel.findById(chat.id);
+    expect(deletedChat).not.toBeNull();
+    expect(deletedChat!.deletedAt).not.toBeNull();
+    expect(await MessageModel.countDocuments({ chatId: chat.id })).toBe(1);
+  
+    deleteSpy.mockRestore();
+  
+    const retryResponse = await request(app)
+      .delete(`/api/conversation/${chat.id}`)
+      .set('Authorization', `Bearer ${token}`);
+  
+    expect(retryResponse.status).toBe(200);
+    expect(await MessageModel.countDocuments({ chatId: chat.id })).toBe(0);
+    expect(await ChatModel.findById(chat.id)).not.toBeNull();
+  });
+
+
+  it('does not save an assistant reply if the conversation is deleted during generation', async () => {
+    let notifyGenerationStarted!: () => void;
+    let releaseGeneration!: () => void;
+  
+    const generationStarted = new Promise<void>((resolve) => {
+      notifyGenerationStarted = resolve;
+    });
+  
+    const generationGate = new Promise<void>((resolve) => {
+      releaseGeneration = resolve;
+    });
+  
+    const app = scriptedApp(
+      [new AIMessage('This reply should not be saved')],
+      [],
+      async () => {
+        notifyGenerationStarted();
+        await generationGate;
+      },
+    );
+  
+    const token = await register(app, 'delete-race@example.com');
+    const user = await UserModel.findOne({ email: 'delete-race@example.com' });
+    const chat = await ChatModel.create({ userId: user!._id });
+  
+    const messageRequest = request(app)
+      .post('/api/conversation')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        content: 'Hello',
+        conversationId: chat.id,
+      });
+  
+    const pendingMessageResponse = messageRequest.then((response) => response);
+  
+    await generationStarted;
+  
+    const deleteResponse = await request(app)
+      .delete(`/api/conversation/${chat.id}`)
+      .set('Authorization', `Bearer ${token}`);
+  
+    expect(deleteResponse.status).toBe(200);
+  
+    releaseGeneration();
+  
+    await pendingMessageResponse;
+  
+    expect(
+      await MessageModel.countDocuments({
+        chatId: chat.id,
+        role: 'assistant',
+      }),
+    ).toBe(0);
+  
+    const deletedChat = await ChatModel.findById(chat.id);
+    expect(deletedChat).not.toBeNull();
+    expect(deletedChat!.deletedAt).not.toBeNull();
+  
+    expect(await MessageModel.countDocuments({ chatId: chat.id })).toBe(0);
+  });
+
 
   it('rejects an empty or overlong conversation title', async () => {
     const app = scriptedApp([]);
