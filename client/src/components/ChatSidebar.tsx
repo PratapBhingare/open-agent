@@ -167,7 +167,7 @@ useEffect(() => {
           />
         </label>
         <p className="mb-2 mt-8 px-4 text-xs font-medium text-muted">Recent</p>
-        <nav aria-label="Chats" className="-mx-1 flex-1 overflow-y-auto px-1 pb-1">
+        <nav ref={menuRef} aria-label="Chats" className="-mx-1 flex-1 overflow-y-auto px-1 pb-1">
           {chatGroups.map((group) => (
             <section key={group.heading}>
               <h2 className="mb-2 mt-8 px-4 text-xs font-medium text-muted">{group.heading}</h2>
@@ -236,7 +236,7 @@ useEffect(() => {
                       >
                         {chatTitle}
                       </Link>
-                      <div ref={menuRef} className="relative shrink-0">
+                      <div className="relative shrink-0">
                         <IconButton
                           label={`More options for ${chatTitle}`}
                           onClick={() => setOpenMenuChatId(openMenuChatId === chat.id ? null : chat.id)}
@@ -250,6 +250,7 @@ useEffect(() => {
                           <div className="absolute right-0 top-full z-30 mt-1 w-36 rounded-lg border border-border bg-surface p-1 shadow-lg">
                             <button
                               type="button"
+                              aria-label={`Rename ${chatTitle}`}
                               onClick={() => {
                                 setOpenMenuChatId(null);
                                 startRename(chat);
