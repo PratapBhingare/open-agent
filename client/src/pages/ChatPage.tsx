@@ -323,11 +323,20 @@ export function ChatPage() {
 
   return (
     <div className="flex h-dvh min-h-120 bg-background">
-      <ChatSidebar chats={chats} chatId={chatId} userName={user?.name} open={sidebarOpen} collapsed={sidebarCollapsed}
-        onNewChat={newChat} onRenameChat={handleRenameChat} onDeleteChat={handleDeleteChat} onSignOut={() => void logout()} onClose={() => setSidebarOpen(false)}
-      <ChatSidebar chats={chats} status={chatsStatus} chatId={chatId} userName={user?.name} open={sidebarOpen} collapsed={sidebarCollapsed}
-        onNewChat={newChat} onRenameChat={handleRenameChat} onSignOut={() => void logout()} onClose={() => setSidebarOpen(false)}
-        onCollapse={collapseSidebar} />
+      <ChatSidebar
+        chats={chats}
+        status={chatsStatus}
+        chatId={chatId}
+        userName={user?.name}
+        open={sidebarOpen}
+        collapsed={sidebarCollapsed}
+        onNewChat={newChat}
+        onRenameChat={handleRenameChat}
+        onDeleteChat={handleDeleteChat}
+        onSignOut={() => void logout()}
+        onClose={() => setSidebarOpen(false)}
+        onCollapse={collapseSidebar}
+      />
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         <AppHeader title={title} sidebarCollapsed={sidebarCollapsed} onMenuClick={openSidebar} messages={messages} busy={busy} />
         <section
