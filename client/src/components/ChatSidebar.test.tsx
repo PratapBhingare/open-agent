@@ -127,6 +127,7 @@ describe('ChatSidebar loading states', () => {
           open={false}
           collapsed={false}
           onNewChat={vi.fn()}
+          onDeleteChat={vi.fn()}
           onRenameChat={vi.fn().mockResolvedValue(undefined)}
           onSignOut={vi.fn()}
           onClose={vi.fn()}
